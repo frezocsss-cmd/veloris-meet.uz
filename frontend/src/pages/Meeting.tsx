@@ -145,9 +145,18 @@ export default function Meeting() {
   const [elapsed, setElapsed] = useState(0)
   const [ending, setEnding] = useState(false)
   const [locked, setLocked] = useState(false)
+  // Bumping this re-runs the join effect (used by the Reconnect button).
+  const [retryKey, setRetryKey] = useState(0)
 
   const joinedAt = useRef<number>(Date.now())
   const seenMessages = useRef<Set<string>>(new Set())
+
+  // The display name is only needed when joining. Reading it from a ref keeps
+  // the join effect from reconnecting whenever the profile finishes loading.
+  const displayNameRef = useRef(profile?.full_name ?? user?.email ?? 'Member')
+  useEffect(() => {
+    displayNameRef.current = profile?.full_name ?? user?.email ?? 'Member'
+  }, [profile?.full_name, user?.email])
 
   const isHost = Boolean(joinInfo?.isHost || (meeting && user && meeting.host_id === user.id))
 
@@ -189,10 +198,11 @@ export default function Meeting() {
     const run = async () => {
       setLoading(true)
       setError(null)
+      joinedAt.current = Date.now()
       try {
         const joined = await apiFetch<JoinMeetingResponse>(`/api/meetings/${id}/join`, {
           method: 'POST',
-          body: { display_name: profile?.full_name ?? user?.email ?? 'Member' },
+          body: { display_name: displayNameRef.current },
         })
         if (cancelled) return
         setMeeting(joined.meeting)
@@ -257,8 +267,12 @@ export default function Meeting() {
         void loadDbParticipants(id)
       } catch (err) {
         if (cancelled) return
-        if (err instanceof ApiError && err.code === 'MEETING_LOCKED') {
-          setError('This meeting is locked by the host.')
+        if (err instanceof ApiError) {
+          if (err.code === 'MEETING_LOCKED') setError('This meeting is locked by the host.')
+          else if (err.status === 401) setError('Your session expired. Please sign in again and rejoin.')
+          else if (err.status === 403) setError('You do not have permission to join this meeting.')
+          else if (err.status === 404) setError('This meeting was not found or has already ended.')
+          else setError(errorMessage(err))
         } else {
           setError(errorMessage(err))
         }
@@ -273,7 +287,7 @@ export default function Meeting() {
       room.removeAllListeners()
       room.disconnect()
     }
-  }, [id, loadDbParticipants, loadMessages, navigate, notify, profile?.full_name, refreshParticipants, room, user?.email])
+  }, [id, loadDbParticipants, loadMessages, navigate, notify, refreshParticipants, retryKey, room])
 
   useEffect(() => {
     const timer = window.setInterval(() => setElapsed(Math.floor((Date.now() - joinedAt.current) / 1000)), 1000)
@@ -287,6 +301,24 @@ export default function Meeting() {
   }, [id, loadDbParticipants])
 
   const tiles: TileData[] = useMemo(() => participants.map((participant) => ({ participant, isLocal: participant.isLocal })), [participants])
+
+  const connectionLabel = useMemo(() => {
+    switch (connectionState) {
+      case ConnectionState.Connected:
+        return 'Connected'
+      case ConnectionState.Reconnecting:
+      case ConnectionState.SignalReconnecting:
+        return 'Reconnecting…'
+      case ConnectionState.Connecting:
+        return 'Connecting…'
+      case ConnectionState.Disconnected:
+        return 'Disconnected'
+      default:
+        return 'Connecting…'
+    }
+  }, [connectionState])
+
+  const reconnect = useCallback(() => setRetryKey((key) => key + 1), [])
 
   const toggleMic = async () => {
     try {
@@ -449,7 +481,7 @@ export default function Meeting() {
             <Logo size={28} showWordmark={false} to="/dashboard" />
             <div className="min-w-0">
               <p className="truncate font-display text-sm font-medium sm:text-base">{meeting.title}</p>
-              <p className="text-[11px] text-muted">{formatClock(elapsed)} · {connectionState === ConnectionState.Connected ? 'Connected' : connectionState === ConnectionState.Reconnecting ? 'Reconnecting…' : 'Connecting'}</p>
+              <p className="text-[11px] text-muted">{formatClock(elapsed)} · {connectionLabel}</p>
             </div>
           </div>
         </div>
@@ -469,6 +501,19 @@ export default function Meeting() {
           )}
         </div>
       </header>
+
+      {connectionState === ConnectionState.Disconnected && (
+        <div className="flex flex-wrap items-center justify-center gap-3 border-b border-red-500/30 bg-red-500/10 px-4 py-2 text-xs text-red-200">
+          <span className="flex items-center gap-2"><WifiOff size={14} /> Disconnected from the meeting.</span>
+          <button
+            type="button"
+            onClick={reconnect}
+            className="rounded-md border border-red-400/40 px-2.5 py-1 font-medium text-red-100 transition hover:bg-red-500/20"
+          >
+            Reconnect
+          </button>
+        </div>
+      )}
 
       <div className="flex min-h-0 flex-1">
         <main className="min-h-0 flex-1 p-3 sm:p-4">

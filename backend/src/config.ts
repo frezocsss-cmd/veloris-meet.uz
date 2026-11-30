@@ -62,9 +62,17 @@ export function resolvePort(): number {
   return Number.isInteger(parsed) && parsed > 0 && parsed < 65536 ? parsed : 3001
 }
 
-/** CORS origins: configured frontend plus the local dev server. Only exact origins. */
+/**
+ * CORS origins: configured frontend(s) plus the local dev server. Only exact
+ * origins. `FRONTEND_URL` may contain a single origin or a comma-separated list
+ * (useful for a production Vercel domain plus preview deployments).
+ */
 export function allowedOrigins(): string[] {
   const origins = ['http://localhost:5173', 'http://127.0.0.1:5173']
-  if (env.FRONTEND_URL?.trim()) origins.push(env.FRONTEND_URL.trim().replace(/\/$/, ''))
+  const configured = env.FRONTEND_URL ?? ''
+  for (const entry of configured.split(',')) {
+    const origin = entry.trim().replace(/\/$/, '')
+    if (origin) origins.push(origin)
+  }
   return [...new Set(origins)]
 }

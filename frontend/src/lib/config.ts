@@ -1,7 +1,17 @@
 const clean = (value: string | undefined) => (value ?? '').trim().replace(/\/+$/, '')
 
+/**
+ * Public production API. It is used only when `VITE_API_URL` is not provided
+ * at build time (for example a Vercel project without the variable set), so a
+ * production build still reaches the real Railway backend instead of showing a
+ * configuration error. Set `VITE_API_URL` to override it.
+ */
+const PRODUCTION_API_URL = 'https://veloris-meetuz-production.up.railway.app'
+
+const apiUrl = clean(import.meta.env.VITE_API_URL) || (import.meta.env.PROD ? PRODUCTION_API_URL : '')
+
 export const config = {
-  apiUrl: clean(import.meta.env.VITE_API_URL),
+  apiUrl,
   supabaseUrl: clean(import.meta.env.VITE_SUPABASE_URL),
   supabaseAnonKey: clean(import.meta.env.VITE_SUPABASE_ANON_KEY),
   livekitUrl: clean(import.meta.env.VITE_LIVEKIT_URL),

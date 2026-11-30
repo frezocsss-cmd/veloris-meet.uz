@@ -134,17 +134,39 @@ Do not mix contexts: the root `Dockerfile` copies `backend/package*.json`, while
 4. Framework preset: Vite (auto-detected).
 5. Build command: `npm run build`
 6. Output directory: `dist`
-7. Add environment variables:
+7. Add environment variables (Project → Settings → Environment Variables → Production):
 
    ```env
-   VITE_API_URL=https://your-api.up.railway.app
+   VITE_API_URL=https://veloris-meetuz-production.up.railway.app
    VITE_SUPABASE_URL=https://your-project.supabase.co
    VITE_SUPABASE_ANON_KEY=your-anon-key
    VITE_LIVEKIT_URL=wss://your-project.livekit.cloud
    ```
 
+   `VITE_API_URL` must be the Railway public URL **without** a trailing slash. The app also falls back to `https://veloris-meetuz-production.up.railway.app` for production builds when the variable is unset, but setting it explicitly in Vercel is recommended so you can point a preview/staging deployment at another API.
+
 8. Deploy.
 9. `frontend/vercel.json` includes SPA rewrites so routes like `/dashboard` and `/meeting/:id` work on refresh.
+
+### Frontend ↔ backend integration
+
+- All HTTP calls go through the single centralized client in `frontend/src/lib/api.ts`
+  (`apiFetch`). It attaches the Supabase access token as `Authorization: Bearer <jwt>`,
+  applies a 20s timeout, and maps network/timeout/server errors to readable messages.
+- Authentication and registration use **Supabase Auth directly** (browser client).
+  The backend has no separate login/register route; it verifies the Supabase JWT on
+  every protected request via `supabase.auth.getUser()`.
+- Meetings use the real routes implemented in `backend/src/routes/meetings.ts`:
+  `GET|POST /api/meetings`, `GET /api/meetings/by-code/:code`,
+  `POST /api/meetings/:id/join`, `POST /api/meetings/:id/end`,
+  `GET|PATCH /api/meetings/:id`, participants and messages endpoints.
+- Real-time media, participant events, and chat use **LiveKit WebRTC + data channels**.
+  There is no Socket.IO/WebSocket server in this repository, so no socket connection is opened.
+- LiveKit tokens are issued by `POST /api/meetings/:id/join` (and can be refreshed via
+  `POST /api/livekit/token`). The client connects to the `url` returned by the backend.
+- CORS on the backend must include the exact Vercel origin. Set `FRONTEND_URL` in Railway
+  to the production domain, or a comma-separated list for production plus preview domains:
+  `FRONTEND_URL=https://your-app.vercel.app,https://your-app-git-main.vercel.app`.
 
 ## 6. Post-deploy checklist
 
@@ -152,7 +174,9 @@ Do not mix contexts: the root `Dockerfile` copies `backend/package*.json`, while
 - [ ] Supabase Auth redirect URLs include production `/reset-password`.
 - [ ] Backend `/api/health` returns OK.
 - [ ] Frontend can sign up, log in, and persist session.
-- [ ] `FRONTEND_URL` on backend matches exact Vercel origin (CORS).
+- [ ] `VITE_API_URL` in Vercel equals the Railway URL (no trailing slash).
+- [ ] `FRONTEND_URL` on backend includes the exact Vercel origin (CORS).
+- [ ] Browser preflight/API calls from the Vercel origin succeed (no CORS error).
 - [ ] `SUPABASE_SERVICE_ROLE_KEY`, `LIVEKIT_API_KEY`, and `LIVEKIT_API_SECRET` are set only in backend env vars.
 - [ ] Creating a meeting works (backend has Supabase service role key).
 - [ ] Joining a meeting issues a LiveKit token (backend has LiveKit keys).
@@ -162,6 +186,7 @@ Do not mix contexts: the root `Dockerfile` copies `backend/package*.json`, while
 - [ ] Screen sharing works.
 - [ ] Chat messages appear live and persist.
 - [ ] Host end/remove/mute/lock controls work; non-hosts cannot perform host actions.
+- [ ] Disconnecting a client shows the **Disconnected** status with a working Reconnect button.
 
 ## 7. Local development
 
@@ -184,7 +209,8 @@ npm run dev
 - **`Root Directory currently ... which is a file and not a folder`** — Root Directory must be a folder (`backend`) or empty (repository root). Put `Dockerfile` in **Dockerfile Path**, never `backend/Dockerfile` in Root Directory. See section 4.
 - **503 CONFIG_NOT_CONFIGURED** — backend missing env vars; check Railway variables.
 - **401 UNAUTHORIZED** — missing/expired Supabase session; sign in again.
-- **CORS error** — `FRONTEND_URL` must match the exact frontend origin.
+- **CORS error** — `FRONTEND_URL` must match the exact frontend origin (no trailing slash). For multiple domains, use a comma-separated list; redeploy after changing Railway variables.
+- **Frontend shows “API URL is not configured”** — set `VITE_API_URL` in Vercel (Production) and redeploy; Vite only reads env vars at build time.
 - **LiveKit token fails** — verify `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` on backend.
 - **Camera/mic not working** — browser permissions must allow media; use HTTPS in production.
 - **Password reset link lands on wrong URL** — update Supabase Auth redirect URLs.

@@ -131,7 +131,7 @@ App runs at `http://localhost:5173`.
 |---|---:|---|
 | `PORT` | No | API port, default `3001`. Railway injects this automatically. |
 | `HOST` | No | Bind address, default `0.0.0.0` (required for container healthchecks). |
-| `FRONTEND_URL` | Yes | Allowed frontend origin for CORS, e.g. `https://your-app.vercel.app` |
+| `FRONTEND_URL` | Yes | Allowed frontend origin(s) for CORS. Single origin or comma-separated list, e.g. `https://your-app.vercel.app,https://your-app-git-main.vercel.app` |
 | `SUPABASE_URL` | Yes | Supabase project URL |
 | `SUPABASE_ANON_KEY` | Yes | Supabase anon key (used for client-context where needed) |
 | `SUPABASE_SERVICE_ROLE_KEY` | Yes | Supabase service role key — **server only** |
@@ -142,7 +142,7 @@ App runs at `http://localhost:5173`.
 ### Frontend (`frontend/.env`)
 | Variable | Required | Description |
 |---|---:|---|
-| `VITE_API_URL` | Yes | Backend API URL, e.g. `https://your-api.up.railway.app` |
+| `VITE_API_URL` | Yes | Backend API URL, e.g. `https://veloris-meetuz-production.up.railway.app` (no trailing slash). Production builds fall back to this Railway URL if unset. |
 | `VITE_SUPABASE_URL` | Yes | Supabase project URL |
 | `VITE_SUPABASE_ANON_KEY` | Yes | Supabase anon key |
 | `VITE_LIVEKIT_URL` | Yes | LiveKit websocket URL |
@@ -165,6 +165,13 @@ App runs at `http://localhost:5173`.
 | GET | `/api/meetings/:id/messages` | Yes (member) | List chat messages |
 | POST | `/api/meetings/:id/messages` | Yes (member) | Persist chat message |
 | POST | `/api/livekit/token` | Yes | Issue LiveKit token |
+
+## Frontend ↔ backend integration
+
+- All HTTP requests flow through `frontend/src/lib/api.ts` (`apiFetch`), which attaches the Supabase JWT, enforces a 20s timeout, and returns readable errors.
+- Login/signup use Supabase Auth directly; the backend verifies the Supabase JWT on protected routes.
+- Real-time media, participant events, and chat use LiveKit WebRTC/data channels. This repo has **no Socket.IO/WebSocket server**, so no socket connection is opened.
+- There is **no whiteboard component or backend whiteboard endpoint** in this repository. Whiteboard synchronization is therefore not implemented; adding it would require a new frontend surface and a real backend/storage contract.
 
 ## Quality & security notes
 
