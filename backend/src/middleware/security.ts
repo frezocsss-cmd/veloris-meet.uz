@@ -47,6 +47,22 @@ export const globalLimiter = rateLimit({
   },
 })
 
+/** Tight limit for credential/token exchanges such as Firebase sign-in. */
+export const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 30,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  handler: (_req, res) => {
+    res.status(429).json({
+      error: {
+        code: 'RATE_LIMITED',
+        message: 'Too many sign-in attempts. Please wait a few minutes and try again.',
+      },
+    })
+  },
+})
+
 export const tokenLimiter = rateLimit({
   windowMs: 60 * 1000,
   limit: 30,

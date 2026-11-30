@@ -6,7 +6,7 @@ VELORIS MEET is a production-ready, real-time video conferencing platform built 
 
 ## Features
 
-- **Authentication** — Supabase Auth: sign up, login, logout, forgot/reset password, profile editing, persistent sessions, protected routes.
+- **Authentication** — Supabase Auth: sign up, login, logout, forgot/reset password, profile editing, persistent sessions, protected routes. Optional Google Sign-In via Firebase is verified server-side and bridged into the same Supabase session.
 - **Dashboard** — Welcome, instant meeting, join by code, schedule meeting, upcoming/recent/history, copy invitation, settings.
 - **Real video meetings** — LiveKit Cloud/WebRTC: real camera/mic streaming, participant grid, active speaker, screen sharing, device selection, reconnection handling, permission handling.
 - **Meeting controls** — Mic, camera, screen share, chat, participants, copy invite, leave, host end-for-everyone with confirmation.
@@ -138,6 +138,9 @@ App runs at `http://localhost:5173`.
 | `LIVEKIT_URL` | Yes | LiveKit websocket URL, e.g. `wss://your.livekit.cloud` |
 | `LIVEKIT_API_KEY` | Yes | LiveKit API key — **server only** |
 | `LIVEKIT_API_SECRET` | Yes | LiveKit API secret — **server only** |
+| `FIREBASE_PROJECT_ID` | No | Firebase project ID for Google sign-in (server only) |
+| `FIREBASE_CLIENT_EMAIL` | No | Firebase service account email (server only) |
+| `FIREBASE_PRIVATE_KEY` | No | Firebase service account private key with `\n` escapes (server only). When any Firebase Admin value is missing, Google sign-in returns 503 while email/password auth keeps working. |
 
 ### Frontend (`frontend/.env`)
 | Variable | Required | Description |
@@ -146,12 +149,21 @@ App runs at `http://localhost:5173`.
 | `VITE_SUPABASE_URL` | Yes | Supabase project URL |
 | `VITE_SUPABASE_ANON_KEY` | Yes | Supabase anon key |
 | `VITE_LIVEKIT_URL` | Yes | LiveKit websocket URL |
+| `VITE_FIREBASE_API_KEY` | No | Firebase web API key; required to show Google sign-in |
+| `VITE_FIREBASE_AUTH_DOMAIN` | No | Firebase auth domain, e.g. `your-project.firebaseapp.com` |
+| `VITE_FIREBASE_PROJECT_ID` | No | Firebase project ID |
+| `VITE_FIREBASE_APP_ID` | No | Firebase web app ID |
+| `VITE_FIREBASE_STORAGE_BUCKET` | No | Optional Firebase storage bucket |
+| `VITE_FIREBASE_MESSAGING_SENDER_ID` | No | Optional Firebase sender ID |
+
+Google sign-in is hidden when the four required `VITE_FIREBASE_*` values are missing. See `DEPLOYMENT.md` for the Firebase console, OAuth consent, and authorized-domain checklist.
 
 ## API endpoints
 
 | Method | Path | Auth | Description |
 |---|---|---:|---|
 | GET | `/api/health` | No | Health check |
+| POST | `/api/auth/firebase` | No (Firebase ID token in body) | Verify Google sign-in and bridge to a Supabase session |
 | POST | `/api/meetings` | Yes | Create meeting |
 | POST | `/api/meetings/:id/join` | Yes | Join meeting, returns LiveKit token |
 | POST | `/api/meetings/:id/end` | Yes (host) | End meeting for everyone |

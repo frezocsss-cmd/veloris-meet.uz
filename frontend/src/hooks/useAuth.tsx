@@ -1,16 +1,31 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useNavigate } from 'react-router-dom'
 import type { User } from '@supabase/supabase-js'
 import type { Profile } from '@/types'
 import { supabase } from '@/lib/supabase'
-import { isAuthConfigured } from '@/lib/config'
+import { isAuthConfigured, isGoogleConfigured } from '@/lib/config'
+import {
+  clearGoogleRedirectMarker,
+  completeGoogleRedirect,
+  googleRedirectTarget,
+  hasGoogleRedirectMarker,
+  signInWithGoogle as startGoogleSignIn,
+  signOutGoogle,
+  type GoogleResult,
+} from '@/lib/google'
 
 interface AuthContextValue {
   user: User | null
   profile: Profile | null
   loading: boolean
   configured: boolean
+  googleConfigured: boolean
+  googleLoading: boolean
+  googleError: string | null
   signIn: (email: string, password: string) => Promise<string | null>
   signUp: (email: string, password: string, fullName: string) => Promise<{ error: string | null; needsConfirmation: boolean }>
+  signInWithGoogle: (redirectTarget?: string) => Promise<GoogleResult>
+  clearGoogleError: () => void
   signOut: () => Promise<void>
   sendPasswordReset: (email: string) => Promise<string | null>
   updatePassword: (password: string) => Promise<string | null>
@@ -21,9 +36,14 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | null>(null)
 
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const navigate = useNavigate()
   const [user, setUser] = useState<User | null>(null)
   const [profile, setProfile] = useState<Profile | null>(null)
   const [loading, setLoading] = useState(isAuthConfigured)
+  const [googleLoading, setGoogleLoading] = useState(false)
+  const [googleError, setGoogleError] = useState<string | null>(null)
+  const [pendingGoogleTarget, setPendingGoogleTarget] = useState<string | null>(null)
+  const googleConfigured = isAuthConfigured && isGoogleConfigured
 
   const readProfile = useCallback(async (currentUser: User | null) => {
     if (!supabase || !currentUser) {
@@ -83,6 +103,49 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [readProfile])
 
+  // Completes a Google redirect sign-in after the page reloads. The marker is
+  // only written when popup sign-in fell back to redirect, so normal page loads
+  // never touch Firebase. completeGoogleRedirect() is idempotent across the
+  // StrictMode double mount.
+  useEffect(() => {
+    if (!googleConfigured || !hasGoogleRedirectMarker()) return
+
+    let active = true
+    setGoogleLoading(true)
+    const target = googleRedirectTarget()
+
+    completeGoogleRedirect()
+      .then((result) => {
+        if (!active) return
+        clearGoogleRedirectMarker()
+        if (result.status === 'success') {
+          setPendingGoogleTarget(target)
+        } else if (result.status === 'error') {
+          setGoogleError(result.message)
+        }
+      })
+      .finally(() => {
+        if (active) setGoogleLoading(false)
+      })
+      .catch((error: unknown) => {
+        if (!active) return
+        setGoogleError(error instanceof Error ? error.message : 'Google sign-in failed. Please try again.')
+      })
+
+    return () => {
+      active = false
+    }
+  }, [googleConfigured])
+
+  // Navigate only once the Supabase session has produced a user, so the
+  // protected route cannot bounce back to /login during the bridge.
+  useEffect(() => {
+    if (!pendingGoogleTarget || !user) return
+    const target = pendingGoogleTarget
+    setPendingGoogleTarget(null)
+    navigate(target, { replace: true })
+  }, [pendingGoogleTarget, user, navigate])
+
   const signIn = useCallback(async (email: string, password: string) => {
     if (!supabase) return 'Authentication is not configured. Add your Supabase credentials.'
     const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password })
@@ -103,11 +166,39 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const signOut = useCallback(async () => {
+    if (googleConfigured) await signOutGoogle()
     if (!supabase) return
     await supabase.auth.signOut()
     setUser(null)
     setProfile(null)
-  }, [])
+  }, [googleConfigured])
+
+  const clearGoogleError = useCallback(() => setGoogleError(null), [])
+
+  const signInWithGoogle = useCallback(async (redirectTarget = '/dashboard'): Promise<GoogleResult> => {
+    setGoogleError(null)
+    if (!googleConfigured) {
+      const result: GoogleResult = {
+        status: 'error',
+        message: 'Google sign-in is not configured. Add the VITE_FIREBASE_* environment variables.',
+      }
+      setGoogleError(result.message)
+      return result
+    }
+
+    setGoogleLoading(true)
+    try {
+      const result = await startGoogleSignIn(redirectTarget)
+      if (result.status === 'error') setGoogleError(result.message)
+      return result
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Google sign-in failed. Please try again.'
+      setGoogleError(message)
+      return { status: 'error', message }
+    } finally {
+      setGoogleLoading(false)
+    }
+  }, [googleConfigured])
 
   const sendPasswordReset = useCallback(async (email: string) => {
     if (!supabase) return 'Authentication is not configured. Add your Supabase credentials.'
@@ -150,15 +241,36 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       profile,
       loading,
       configured: isAuthConfigured,
+      googleConfigured,
+      googleLoading,
+      googleError,
       signIn,
       signUp,
+      signInWithGoogle,
+      clearGoogleError,
       signOut,
       sendPasswordReset,
       updatePassword,
       updateProfile,
       refreshProfile,
     }),
-    [user, profile, loading, signIn, signUp, signOut, sendPasswordReset, updatePassword, updateProfile, refreshProfile],
+    [
+      user,
+      profile,
+      loading,
+      googleConfigured,
+      googleLoading,
+      googleError,
+      signIn,
+      signUp,
+      signInWithGoogle,
+      clearGoogleError,
+      signOut,
+      sendPasswordReset,
+      updatePassword,
+      updateProfile,
+      refreshProfile,
+    ],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

@@ -13,6 +13,18 @@ type Insert<T extends object, Required extends keyof T> = Row<
   Pick<T, Required> & Partial<Omit<T, Required>>
 >
 
+/**
+ * Server-only mapping between a Firebase UID and the Supabase user UUID.
+ * RLS is enabled and no anon/authenticated grants exist; only the service
+ * role can read or write this table.
+ */
+export interface FirebaseIdentityRow {
+  firebase_uid: string
+  user_id: string
+  created_at: string
+  updated_at: string
+}
+
 export interface Database {
   public: {
     Tables: {
@@ -38,6 +50,12 @@ export interface Database {
         Row: Row<ChatMessage>
         Insert: Insert<ChatMessage, 'id' | 'meeting_id' | 'sender_id' | 'sender_name' | 'body'>
         Update: Row<Partial<ChatMessage>>
+        Relationships: []
+      }
+      firebase_identities: {
+        Row: Row<FirebaseIdentityRow>
+        Insert: Insert<FirebaseIdentityRow, 'firebase_uid' | 'user_id'>
+        Update: Row<Partial<FirebaseIdentityRow>>
         Relationships: []
       }
     }

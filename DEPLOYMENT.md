@@ -20,6 +20,14 @@ Get them from: Supabase Dashboard → Project Settings → API.
 
 Get them from: LiveKit Cloud → Project → Settings / Keys.
 
+### Firebase (optional — Google Sign-In)
+- `FIREBASE_PROJECT_ID` — Firebase project ID (**backend only**)
+- `FIREBASE_CLIENT_EMAIL` — service account email (**backend only**)
+- `FIREBASE_PRIVATE_KEY` — service account private key (**backend only**)
+- `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`, `VITE_FIREBASE_APP_ID` — public Firebase web config (frontend)
+
+Get the Admin credentials from: Firebase Console → Project settings → Service accounts → **Generate new private key**. The public web config is under Project settings → Your apps → Web app. Google sign-in stays hidden/disabled when these are not set; email/password auth is unaffected.
+
 ### App URLs
 - `FRONTEND_URL` — deployed frontend origin, e.g. `https://veloris-meet.vercel.app`
 - `VITE_API_URL` — deployed backend URL, e.g. `https://veloris-meet-api.up.railway.app`
@@ -31,16 +39,34 @@ Get them from: LiveKit Cloud → Project → Settings / Keys.
    - `database/migrations/001_initial_schema.sql`
    - `database/migrations/002_row_level_security.sql`
    - `database/migrations/003_helpers.sql`
-3. Verify tables exist: `profiles`, `meetings`, `meeting_participants`, `meeting_messages`.
+   - `database/migrations/004_firebase_auth.sql` (Google sign-in identity mapping; safe to apply even without Google)
+3. Verify tables exist: `profiles`, `meetings`, `meeting_participants`, `meeting_messages`, `firebase_identities`.
 4. In **Authentication → Providers → Email**, enable email auth.
 5. In **Authentication → URL Configuration**:
    - Site URL: your frontend URL (e.g. `https://veloris-meet.vercel.app`)
    - Redirect URLs: add `https://veloris-meet.vercel.app/reset-password` and `http://localhost:5173/reset-password` for local dev.
 6. (Optional but recommended) Configure custom SMTP in Supabase for reliable password reset emails.
 7. Confirm RLS is enabled on all four tables (the migration does this).
+8. `firebase_identities` in migration 004 is server-only: RLS is enabled, all `anon`/`authenticated` access is revoked, and only the backend service role reads/writes it.
 8. **Participant security check:** confirm `meeting_participants` has no direct authenticated/anon INSERT/UPDATE/DELETE grants or policies. The updated `002_row_level_security.sql` enforces this. Participant joins/status changes must go through the backend API, which uses the service role key server-side only and checks auth, meeting status, and lock state.
 
-## 3. LiveKit Cloud setup
+## 3. Firebase Google sign-in (optional)
+
+Email/password auth works without this section. Google sign-in activates only when both the frontend web config and the backend service account are present; otherwise the button is hidden and the API reports configuration as missing.
+
+1. Create or select a Firebase project at https://console.firebase.google.com.
+2. Add a **Web app** (Project settings → Your apps → Web), then copy `apiKey`, `authDomain`, `projectId`, and `appId`.
+3. **Authentication → Sign-in method → Google**: enable it and choose a support email.
+4. **Authentication → Settings → Authorized domains**: add `localhost` (present by default) and the production Vercel domain, e.g. `veloris-meet.vercel.app`. Add preview domains too if needed, or Google sign-in fails with `auth/unauthorized-domain`.
+5. Google Cloud console (same project) → **APIs & Services → OAuth consent screen**: complete the consent screen (app name, support email, developer contact) and add your domain under authorized domains if you use a custom one. Publish the app (or add test users while it is in testing mode), otherwise only listed accounts can sign in.
+6. **APIs & Services → Credentials → OAuth 2.0 Client IDs → Web client**: ensure **Authorized JavaScript origins** includes `https://your-app.vercel.app` and `http://localhost:5173` (plus any preview origin you use). Firebase's own redirect URL (`https://YOUR_PROJECT.firebaseapp.com/__/auth/handler`) is managed by Firebase.
+7. **Project settings → Service accounts → Generate new private key**: add the values to Railway as `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, and `FIREBASE_PRIVATE_KEY`. Keep the private key quoted and preserve its `\n` escapes; the backend converts them to real newlines. Never expose these to Vercel or the browser.
+8. Add the public `VITE_FIREBASE_*` values in Vercel and in `frontend/.env` for local development.
+9. Verify: `POST /api/auth/firebase` returns `503 FIREBASE_NOT_CONFIGURED` until all three Admin values are set. With credentials, Google sign-in returns a real Supabase session; existing accounts with the same verified email are linked rather than duplicated.
+
+How the bridge works: the browser proves identity with Firebase, the backend verifies the ID token with the Firebase Admin SDK, maps the Firebase UID to the Supabase user UUID in the server-only `firebase_identities` table, and returns a Supabase session. All existing API calls, RLS policies, LiveKit tokens, and logout flows keep using Supabase as before.
+
+## 4. LiveKit Cloud setup
 
 1. Create a LiveKit Cloud project at https://cloud.livekit.io.
 2. Create an API key/secret pair.
@@ -48,7 +74,7 @@ Get them from: LiveKit Cloud → Project → Settings / Keys.
 4. No extra room configuration is required; rooms are created dynamically when participants connect with server-issued tokens.
 5. For production, review LiveKit project limits, egress/recording settings (not enabled by default here), and region.
 
-## 4. Backend deployment (Railway)
+## 5. Backend deployment (Railway)
 
 The backend is an Express/TypeScript service. It requires **Node.js 22+ LTS** (`backend/package.json` engines and Docker images are pinned to Node 22).
 
@@ -126,7 +152,7 @@ Do not mix contexts: the root `Dockerfile` copies `backend/package*.json`, while
 - Keep Railway's public networking **target port** aligned with `PORT`. If you set `PORT=3001`, expose `3001`. If Railway injects `PORT`, leave the target port on automatic/Railway's provided port.
 - `SUPABASE_SERVICE_ROLE_KEY` and LiveKit secrets must exist **only** in the backend service variables, never in Vercel/frontend env vars.
 
-## 5. Frontend deployment (Vercel)
+## 6. Frontend deployment (Vercel)
 
 1. Push repo to GitHub.
 2. In Vercel, import the project.
@@ -141,6 +167,10 @@ Do not mix contexts: the root `Dockerfile` copies `backend/package*.json`, while
    VITE_SUPABASE_URL=https://your-project.supabase.co
    VITE_SUPABASE_ANON_KEY=your-anon-key
    VITE_LIVEKIT_URL=wss://your-project.livekit.cloud
+   VITE_FIREBASE_API_KEY=your-firebase-web-api-key
+   VITE_FIREBASE_AUTH_DOMAIN=your-project.firebaseapp.com
+   VITE_FIREBASE_PROJECT_ID=your-project
+   VITE_FIREBASE_APP_ID=your-firebase-app-id
    ```
 
    `VITE_API_URL` must be the Railway public URL **without** a trailing slash. The app also falls back to `https://veloris-meetuz-production.up.railway.app` for production builds when the variable is unset, but setting it explicitly in Vercel is recommended so you can point a preview/staging deployment at another API.
@@ -154,8 +184,9 @@ Do not mix contexts: the root `Dockerfile` copies `backend/package*.json`, while
   (`apiFetch`). It attaches the Supabase access token as `Authorization: Bearer <jwt>`,
   applies a 20s timeout, and maps network/timeout/server errors to readable messages.
 - Authentication and registration use **Supabase Auth directly** (browser client).
-  The backend has no separate login/register route; it verifies the Supabase JWT on
-  every protected request via `supabase.auth.getUser()`.
+  Google sign-in additionally starts in Firebase and calls `POST /api/auth/firebase`,
+  which returns a Supabase session; every protected request still sends the Supabase
+  JWT, verified by `supabase.auth.getUser()`.
 - Meetings use the real routes implemented in `backend/src/routes/meetings.ts`:
   `GET|POST /api/meetings`, `GET /api/meetings/by-code/:code`,
   `POST /api/meetings/:id/join`, `POST /api/meetings/:id/end`,
@@ -168,9 +199,14 @@ Do not mix contexts: the root `Dockerfile` copies `backend/package*.json`, while
   to the production domain, or a comma-separated list for production plus preview domains:
   `FRONTEND_URL=https://your-app.vercel.app,https://your-app-git-main.vercel.app`.
 
-## 6. Post-deploy checklist
+## 7. Post-deploy checklist
 
-- [ ] Supabase migrations applied in order.
+- [ ] Supabase migrations applied in order (including `004_firebase_auth.sql`).
+- [ ] Firebase authorized domains include the production Vercel domain and `localhost`.
+- [ ] Google sign-in works; signing in twice reuses the same profile (no duplicate account).
+- [ ] Google sign-in popup fallback to redirect completes after the page reload.
+- [ ] Google logout clears both Firebase and Supabase sessions; refresh keeps the Supabase session.
+- [ ] Email/password login, password reset, and LiveKit join still work.
 - [ ] Supabase Auth redirect URLs include production `/reset-password`.
 - [ ] Backend `/api/health` returns OK.
 - [ ] Frontend can sign up, log in, and persist session.
@@ -188,7 +224,7 @@ Do not mix contexts: the root `Dockerfile` copies `backend/package*.json`, while
 - [ ] Host end/remove/mute/lock controls work; non-hosts cannot perform host actions.
 - [ ] Disconnecting a client shows the **Disconnected** status with a working Reconnect button.
 
-## 7. Local development
+## 8. Local development
 
 ```bash
 # Terminal 1 - backend
@@ -204,7 +240,7 @@ npm install
 npm run dev
 ```
 
-## 8. Troubleshooting
+## 9. Troubleshooting
 
 - **`Root Directory currently ... which is a file and not a folder`** — Root Directory must be a folder (`backend`) or empty (repository root). Put `Dockerfile` in **Dockerfile Path**, never `backend/Dockerfile` in Root Directory. See section 4.
 - **503 CONFIG_NOT_CONFIGURED** — backend missing env vars; check Railway variables.

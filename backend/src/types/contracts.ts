@@ -63,6 +63,20 @@ export interface ApiErrorBody {
   }
 }
 
+/** Firebase ID token sent once to the backend in exchange for a Supabase session. */
+export interface FirebaseAuthBody {
+  idToken: string
+}
+
+/** Supabase session tokens returned after Firebase token verification. */
+export interface FirebaseSessionResponse {
+  access_token: string
+  refresh_token: string
+  expires_at: number
+  expires_in: number
+  token_type: string
+}
+
 export interface CreateMeetingBody {
   title?: string
   description?: string | null

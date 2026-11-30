@@ -2,6 +2,7 @@ import cors from 'cors'
 import express from 'express'
 import { errorHandler, notFoundHandler } from './middleware/error.js'
 import { corsOriginValidator, globalLimiter, securityHeaders } from './middleware/security.js'
+import { authRouter } from './routes/auth.js'
 import { healthRouter } from './routes/health.js'
 import { livekitRouter } from './routes/livekit.js'
 import { meetingsRouter } from './routes/meetings.js'
@@ -38,6 +39,9 @@ export function createApp(): express.Express {
   app.use(express.urlencoded({ extended: false, limit: '1mb' }))
   app.use(globalLimiter)
 
+  // Mounted after JSON parsing and the global limiter; the route applies its
+  // own stricter limiter for credential exchanges.
+  app.use('/api/auth', authRouter)
   app.use('/api/meetings', meetingsRouter)
   app.use('/api/livekit', livekitRouter)
 

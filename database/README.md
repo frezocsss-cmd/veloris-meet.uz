@@ -9,6 +9,7 @@ PostgreSQL / Supabase schema for the platform.
 1. `migrations/001_initial_schema.sql`
 2. `migrations/002_row_level_security.sql`
 3. `migrations/003_helpers.sql` (optional)
+4. `migrations/004_firebase_auth.sql` (Google sign-in; safe to apply even if unused)
 
 **Supabase CLI:**
 
@@ -23,7 +24,8 @@ supabase db push
 - `meetings` — unique 8-character uppercase code, host, lifecycle status, lock flag.
 - `meeting_participants` — unique `(meeting_id, user_id)` join table with roster state.
 - `meeting_messages` — persisted chat with client-supplied UUIDs for idempotent sends.
-- Row level security on all four tables, backed by SECURITY DEFINER membership helpers
+- `firebase_identities` — server-only mapping from a verified Firebase UID to the Supabase user UUID (Google sign-in).
+- Row level security on all application tables, backed by SECURITY DEFINER membership helpers
   with pinned `search_path` to avoid recursive policies.
 - `updated_at` triggers and indexes for the main query patterns.
 

@@ -8,6 +8,12 @@ const title = z.string().trim().min(1).max(120)
 const description = z.string().trim().max(2000).nullable()
 const displayName = z.string().trim().min(1).max(100)
 
+export const firebaseAuthSchema = z
+  .object({
+    idToken: z.string().trim().min(20).max(20000),
+  })
+  .strict()
+
 export const createMeetingSchema = z
   .object({
     title: title.optional(),

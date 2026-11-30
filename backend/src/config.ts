@@ -16,6 +16,11 @@ export const env = {
   LIVEKIT_URL: process.env.LIVEKIT_URL,
   LIVEKIT_API_KEY: process.env.LIVEKIT_API_KEY,
   LIVEKIT_API_SECRET: process.env.LIVEKIT_API_SECRET,
+  // Firebase Admin is optional: when these are absent, Google sign-in reports
+  // 503 FIREBASE_NOT_CONFIGURED while email/password auth keeps working.
+  FIREBASE_PROJECT_ID: process.env.FIREBASE_PROJECT_ID,
+  FIREBASE_CLIENT_EMAIL: process.env.FIREBASE_CLIENT_EMAIL,
+  FIREBASE_PRIVATE_KEY: process.env.FIREBASE_PRIVATE_KEY,
 } as const
 
 export type EnvKey = keyof typeof env
