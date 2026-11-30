@@ -1,0 +1,120 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    background-color: #080808;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    @apply bg-ink font-sans text-white antialiased;
+    margin: 0;
+    min-height: 100vh;
+    overflow-x: hidden;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  #root {
+    min-height: 100vh;
+  }
+
+  ::selection {
+    background-color: #ffffff;
+    color: #080808;
+  }
+
+  button,
+  a,
+  select,
+  input,
+  textarea {
+    touch-action: manipulation;
+  }
+
+  :focus-visible {
+    outline: 2px solid rgba(255, 255, 255, 0.85);
+    outline-offset: 3px;
+  }
+
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: #080808;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: #292929;
+    border-radius: 999px;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: #4a4a4a;
+  }
+}
+
+@layer components {
+  .veloris-label {
+    @apply font-display text-[10px] font-medium uppercase tracking-ultra text-muted;
+  }
+
+  .veloris-input {
+    @apply w-full rounded-xl border border-line bg-surface px-4 py-3 text-sm text-white placeholder:text-muted/70 transition-colors duration-200 focus:border-white/60 focus:outline-none focus:ring-1 focus:ring-white/20;
+  }
+
+  .veloris-panel {
+    @apply rounded-2xl border border-line bg-card/80 backdrop-blur-xl;
+  }
+
+  .veloris-button-primary {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-white px-5 py-3 font-display text-[11px] font-semibold uppercase tracking-wide2 text-ink transition-all duration-300 ease-luxury hover:bg-white/85 hover:shadow-[0_10px_40px_rgba(255,255,255,0.12)] disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .veloris-button-secondary {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl border border-line bg-surface px-5 py-3 font-display text-[11px] font-semibold uppercase tracking-wide2 text-white transition-all duration-300 ease-luxury hover:border-white/40 hover:bg-elevated disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .veloris-button-ghost {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm text-muted transition-colors duration-200 hover:bg-white/5 hover:text-white;
+  }
+}
+
+@layer utilities {
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .text-balance {
+    text-wrap: balance;
+  }
+}
+
+@keyframes veloris-pulse-ring {
+  0% { box-shadow: 0 0 0 0 rgba(255, 255, 255, 0.18); }
+  70% { box-shadow: 0 0 0 14px rgba(255, 255, 255, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(255, 255, 255, 0); }
+}
+
+.veloris-speaking {
+  animation: veloris-pulse-ring 1.6s ease-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
