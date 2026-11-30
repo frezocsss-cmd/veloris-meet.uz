@@ -65,6 +65,31 @@ verloris meet/
 └── DEPLOYMENT.md
 ```
 
+## Railway backend deployment
+
+Railway's **Root Directory** must be a folder, never a file. Use one of these layouts (full guide in [DEPLOYMENT.md](./DEPLOYMENT.md)):
+
+**Recommended — repository-root service:**
+
+| Railway setting | Value |
+|---|---|
+| Root Directory | empty (repository root) |
+| Builder | `Dockerfile` |
+| Dockerfile Path | `Dockerfile` (root `Dockerfile`) |
+| Build/Start Command | empty (handled by the Dockerfile) |
+
+**Alternative — `backend/` service root:**
+
+| Railway setting | Value |
+|---|---|
+| Root Directory | `backend` (folder only) |
+| Builder | `Dockerfile` |
+| Dockerfile Path | `Dockerfile` (resolves to `backend/Dockerfile`) |
+
+If you want `backend/railway.json` to drive a backend-only service, set **Config-as-Code path** to `/backend/railway.json`; otherwise the repo-root `railway.json` applies with identical settings.
+
+If Railway shows `Root Directory currently backend/Dockerfile, which is a file and not a folder`, clear the **Root Directory** field. Never put a filename there; the Dockerfile belongs in **Dockerfile Path**.
+
 ## Local development
 
 ### 1. Prerequisites

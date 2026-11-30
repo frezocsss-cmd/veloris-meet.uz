@@ -52,26 +52,47 @@ Get them from: LiveKit Cloud → Project → Settings / Keys.
 
 The backend is an Express/TypeScript service. It requires **Node.js 22+ LTS** (`backend/package.json` engines and Docker images are pinned to Node 22).
 
-### Choose the correct Railway root directory
+### Fix `Root Directory currently backend/Dockerfile, which is a file and not a folder`
 
-Railway needs to know which folder to build. Both layouts are supported:
+This is a **Railway dashboard setting error**, not a repository bug. Railway's **Root Directory** expects a **folder**; **Dockerfile Path** expects a **file**.
 
-| Railway service root | Config used | Dockerfile / builder |
-|---|---|---|
-| **Repository root** (recommended) | root `railway.json` | root `Dockerfile` |
-| **`backend/`** | `backend/railway.json` | Nixpacks (or `backend/Dockerfile` if selected manually) |
+**Fastest fix (recommended):**
 
-Do **not** mix them: a repo-root service must use the root `Dockerfile`; a `backend/` service must use `backend/Dockerfile` or Nixpacks. Using `backend/Dockerfile` with a repo-root context (or vice versa) causes failed builds.
+| Railway field | Value |
+|---|---|
+| **Root Directory** | leave empty (repository root) |
+| **Builder** | `Dockerfile` |
+| **Dockerfile Path** | `Dockerfile` (the root Dockerfile) |
+| **Build Command** | leave empty |
+| **Start Command** | leave empty |
 
-### Option A: repository root (recommended)
+Clear `backend/Dockerfile` out of **Root Directory**. Never put a filename in that field.
+
+If you intentionally want a backend-only service, set **Root Directory** to `backend` (folder only) and leave **Dockerfile Path** as `Dockerfile`; because build commands operate inside the root directory, it resolves to `backend/Dockerfile`.
+
+### How Railway resolves this repository
+
+Railway's config file (`railway.json`) **does not follow Root Directory**. It is loaded from the repository root unless you set an explicit Config-as-Code path (for example `/backend/railway.json`). Both `railway.json` files in this repo contain identical settings, and each layout has a `Dockerfile` at its source root, so Railway detects the correct one automatically.
+
+| Layout | Root Directory | Dockerfile used | Build context |
+|---|---|---|---|
+| **Repository root** (recommended) | empty | root `Dockerfile` | repository root |
+| **Backend-only** | `backend` | `backend/Dockerfile` | `backend/` |
+
+Do not mix contexts: the root `Dockerfile` copies `backend/package*.json`, while `backend/Dockerfile` copies `package*.json`. Using the wrong Dockerfile for a context causes failed builds.
+
+### Option A: repository-root service (recommended)
 1. Push the repository to GitHub.
 2. In Railway, create a new project → **Deploy from GitHub repo**.
-3. Keep the service **Root Directory** empty/repository root. Railway reads `railway.json`:
-   - Builder: `DOCKERFILE`
-   - Dockerfile path: `Dockerfile`
-   - Healthcheck path: `/api/health`
-   - Healthcheck timeout: `120` seconds
-4. Add environment variables in Railway → Variables:
+3. Open the service → **Settings → Source**:
+   - **Root Directory**: leave empty (repository root)
+4. **Settings → Build**:
+   - **Builder**: `Dockerfile`
+   - **Dockerfile Path**: `Dockerfile`
+   - **Build Command**: leave empty (the Dockerfile runs `npm ci && npm run build`)
+   - **Start Command**: leave empty (the Dockerfile `CMD` runs `node dist/index.js`)
+5. Leave Config-as-Code on the default repo-root `railway.json` (healthcheck `/api/health`, timeout `120`).
+6. Add environment variables in Railway → Variables:
 
    ```env
    PORT=3001
@@ -86,17 +107,17 @@ Do **not** mix them: a repo-root service must use the root `Dockerfile`; a `back
    ```
 
    `PORT` is optional: Railway injects its own `PORT` automatically. The app always listens on `process.env.PORT` and `0.0.0.0`, so do not hardcode a different port in code.
-5. Deploy. Railway builds with the root `Dockerfile`.
-6. Check deploy logs for:
+7. Deploy. Check deploy logs for:
    `[api] VELORIS MEET API listening on 0.0.0.0:<port>`
-7. Verify: `https://your-api.up.railway.app/api/health` returns `{ "status": "ok", ... }`.
-8. Set `FRONTEND_URL` to the exact Vercel origin after frontend deployment.
+8. Verify: `https://your-api.up.railway.app/api/health` returns `{ "status": "ok", ... }`.
+9. Set `FRONTEND_URL` to the exact Vercel origin after frontend deployment.
 
-### Option B: backend-only service root
-1. Set Railway **Root Directory** to `backend`.
-2. Railway reads `backend/railway.json` and uses Nixpacks (`npm ci && npm run build`, start `node dist/index.js`).
-3. Alternatively select **Dockerfile** and path `Dockerfile` (relative to `backend/`).
-4. Add the same environment variables as Option A.
+### Option B: backend-only service
+1. **Root Directory**: `backend` (folder only, no trailing slash and no filename).
+2. **Builder**: `Dockerfile`; **Dockerfile Path**: `Dockerfile` (resolves to `backend/Dockerfile`).
+3. **Build Command** and **Start Command**: leave empty.
+4. To make `backend/railway.json` drive this service, set **Config-as-Code path** to `/backend/railway.json`. Otherwise the repo-root `railway.json` applies with identical settings.
+5. Add the same environment variables as Option A.
 
 ### Railway healthcheck notes
 - Health endpoints: `/api/health` (primary) and `/health` (alias). Both return `200` without credentials and bypass rate limiting.
@@ -160,6 +181,7 @@ npm run dev
 
 ## 8. Troubleshooting
 
+- **`Root Directory currently ... which is a file and not a folder`** — Root Directory must be a folder (`backend`) or empty (repository root). Put `Dockerfile` in **Dockerfile Path**, never `backend/Dockerfile` in Root Directory. See section 4.
 - **503 CONFIG_NOT_CONFIGURED** — backend missing env vars; check Railway variables.
 - **401 UNAUTHORIZED** — missing/expired Supabase session; sign in again.
 - **CORS error** — `FRONTEND_URL` must match the exact frontend origin.

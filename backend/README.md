@@ -2,7 +2,7 @@
 
 Express + TypeScript REST API for VELORIS MEET.
 
-**Runtime:** Node.js **22 LTS or newer** (`engines.node >= 22`). Docker images and Railway Nixpacks use Node 22.
+**Runtime:** Node.js **22 LTS or newer** (`engines.node >= 22`). Docker images use Node 22.
 
 ## Setup
 
@@ -18,8 +18,29 @@ when required environment variables are absent.
 
 ## Railway deployment
 
-- Repository-root service: use the root `Dockerfile` / root `railway.json`.
-- Service with root directory `backend`: use Nixpacks via `backend/railway.json` or `backend/Dockerfile`.
+Use **one** of these layouts. Railway's **Root Directory** must be a folder, never a file.
+
+**Option A — `backend/` service root:**
+
+| Railway setting | Value |
+|---|---|
+| Root Directory | `backend` |
+| Builder | `Dockerfile` |
+| Dockerfile Path | `Dockerfile` (resolves to `backend/Dockerfile`) |
+| Build Command | empty |
+| Start Command | empty (Dockerfile `CMD`) |
+| Config-as-Code path | `/backend/railway.json` (optional; repo-root `railway.json` applies otherwise with identical settings) |
+
+**Option B — repository-root service (recommended):**
+
+| Railway setting | Value |
+|---|---|
+| Root Directory | empty |
+| Builder | `Dockerfile` |
+| Dockerfile Path | `Dockerfile` (root `Dockerfile`) |
+
+> **Config Error `Root Directory currently backend/Dockerfile, which is a file and not a folder`** means a filename was typed into **Root Directory**. Clear it (repository root) or set it to the folder `backend`, and keep `Dockerfile` in **Dockerfile Path**.
+
 - Healthcheck: `/api/health`, timeout 120s.
 - Do not hardcode the port; Railway injects `PORT`. The app listens on `0.0.0.0` for platform probes.
 
