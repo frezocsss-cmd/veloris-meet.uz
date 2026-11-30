@@ -21,11 +21,23 @@ export function createApp(): express.Express {
       maxAge: 600,
     }),
   )
+
+  // Health endpoints are mounted before body parsers and rate limiting so that
+  // platform probes always get a fast, dependency-free 200 response.
+  app.get('/', (_req, res) => {
+    res.status(200).json({
+      service: 'veloris-meet-api',
+      status: 'ok',
+      health: '/api/health',
+    })
+  })
+  app.use('/api/health', healthRouter)
+  app.use('/health', healthRouter)
+
   app.use(express.json({ limit: '1mb' }))
   app.use(express.urlencoded({ extended: false, limit: '1mb' }))
   app.use(globalLimiter)
 
-  app.use('/api/health', healthRouter)
   app.use('/api/meetings', meetingsRouter)
   app.use('/api/livekit', livekitRouter)
 

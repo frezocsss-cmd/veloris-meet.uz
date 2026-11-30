@@ -31,7 +31,7 @@ verloris meet/
 │   │   ├── routes/           # health, meetings, livekit
 │   │   ├── types/            # contracts + db types
 │   │   └── utils/
-│   ├── Dockerfile
+│   ├── Dockerfile            # for Railway service root = backend/
 │   ├── railway.json
 │   ├── .env.example
 │   └── package.json
@@ -56,6 +56,9 @@ verloris meet/
 │   └── package.json
 ├── shared/
 │   └── types/index.ts        # Shared frontend/backend contracts
+├── Dockerfile              # for Railway service root = repository root
+├── .dockerignore
+├── .nvmrc                  # Node 22
 ├── .gitignore
 ├── railway.json
 ├── README.md
@@ -65,7 +68,7 @@ verloris meet/
 ## Local development
 
 ### 1. Prerequisites
-- Node.js 20+
+- Node.js 22 LTS or newer (`backend/package.json` enforces `>=22`)
 - npm
 - Supabase project
 - LiveKit Cloud project (or self-hosted LiveKit)
@@ -83,7 +86,9 @@ cp .env.example .env   # fill values
 npm install
 npm run dev
 ```
-API runs at `http://localhost:3001`. Health check: `GET /api/health`.
+API runs at `http://localhost:3001`. Health check: `GET /api/health` (also available as `/health` for platform probes).
+
+The server binds to `HOST` (default `0.0.0.0`) and listens on `PORT` (default `3001`), which is required for Railway/container healthchecks.
 
 ### 4. Frontend
 ```bash
@@ -99,7 +104,8 @@ App runs at `http://localhost:5173`.
 ### Backend (`backend/.env`)
 | Variable | Required | Description |
 |---|---:|---|
-| `PORT` | No | API port, default `3001` |
+| `PORT` | No | API port, default `3001`. Railway injects this automatically. |
+| `HOST` | No | Bind address, default `0.0.0.0` (required for container healthchecks). |
 | `FRONTEND_URL` | Yes | Allowed frontend origin for CORS, e.g. `https://your-app.vercel.app` |
 | `SUPABASE_URL` | Yes | Supabase project URL |
 | `SUPABASE_ANON_KEY` | Yes | Supabase anon key (used for client-context where needed) |

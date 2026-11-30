@@ -50,18 +50,32 @@ Get them from: LiveKit Cloud → Project → Settings / Keys.
 
 ## 4. Backend deployment (Railway)
 
-The backend is a Dockerized Express/TypeScript service.
+The backend is an Express/TypeScript service. It requires **Node.js 22+ LTS** (`backend/package.json` engines and Docker images are pinned to Node 22).
 
-### Option A: Railway with Dockerfile (recommended)
+### Choose the correct Railway root directory
+
+Railway needs to know which folder to build. Both layouts are supported:
+
+| Railway service root | Config used | Dockerfile / builder |
+|---|---|---|
+| **Repository root** (recommended) | root `railway.json` | root `Dockerfile` |
+| **`backend/`** | `backend/railway.json` | Nixpacks (or `backend/Dockerfile` if selected manually) |
+
+Do **not** mix them: a repo-root service must use the root `Dockerfile`; a `backend/` service must use `backend/Dockerfile` or Nixpacks. Using `backend/Dockerfile` with a repo-root context (or vice versa) causes failed builds.
+
+### Option A: repository root (recommended)
 1. Push the repository to GitHub.
 2. In Railway, create a new project → **Deploy from GitHub repo**.
-3. Set the service root / config to use `railway.json` at repo root, or configure:
-   - Builder: Dockerfile
-   - Dockerfile path: `backend/Dockerfile`
-4. Add environment variables in Railway service Variables:
+3. Keep the service **Root Directory** empty/repository root. Railway reads `railway.json`:
+   - Builder: `DOCKERFILE`
+   - Dockerfile path: `Dockerfile`
+   - Healthcheck path: `/api/health`
+   - Healthcheck timeout: `120` seconds
+4. Add environment variables in Railway → Variables:
 
    ```env
    PORT=3001
+   HOST=0.0.0.0
    FRONTEND_URL=https://your-frontend.vercel.app
    SUPABASE_URL=https://your-project.supabase.co
    SUPABASE_ANON_KEY=your-anon-key
@@ -71,14 +85,25 @@ The backend is a Dockerized Express/TypeScript service.
    LIVEKIT_API_SECRET=your-livekit-api-secret
    ```
 
-5. Deploy. Railway will build using `backend/Dockerfile`.
-6. Verify: `https://your-api.up.railway.app/api/health` returns `{ "status": "ok", ... }`.
-7. Set `FRONTEND_URL` to the exact Vercel origin after frontend deployment.
+   `PORT` is optional: Railway injects its own `PORT` automatically. The app always listens on `process.env.PORT` and `0.0.0.0`, so do not hardcode a different port in code.
+5. Deploy. Railway builds with the root `Dockerfile`.
+6. Check deploy logs for:
+   `[api] VELORIS MEET API listening on 0.0.0.0:<port>`
+7. Verify: `https://your-api.up.railway.app/api/health` returns `{ "status": "ok", ... }`.
+8. Set `FRONTEND_URL` to the exact Vercel origin after frontend deployment.
 
-### Railway notes
-- `backend/railway.json` is also provided for backend-only deployments.
-- Healthcheck path: `/api/health`.
-- Do not expose service role or LiveKit secrets in client env vars.
+### Option B: backend-only service root
+1. Set Railway **Root Directory** to `backend`.
+2. Railway reads `backend/railway.json` and uses Nixpacks (`npm ci && npm run build`, start `node dist/index.js`).
+3. Alternatively select **Dockerfile** and path `Dockerfile` (relative to `backend/`).
+4. Add the same environment variables as Option A.
+
+### Railway healthcheck notes
+- Health endpoints: `/api/health` (primary) and `/health` (alias). Both return `200` without credentials and bypass rate limiting.
+- The server binds explicitly to `0.0.0.0`, not only `localhost`/IPv6, so Railway can reach it.
+- `healthcheckTimeout` is set to `120` seconds in both Railway configs to allow cold starts.
+- Keep Railway's public networking **target port** aligned with `PORT`. If you set `PORT=3001`, expose `3001`. If Railway injects `PORT`, leave the target port on automatic/Railway's provided port.
+- `SUPABASE_SERVICE_ROLE_KEY` and LiveKit secrets must exist **only** in the backend service variables, never in Vercel/frontend env vars.
 
 ## 5. Frontend deployment (Vercel)
 

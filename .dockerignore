@@ -1,0 +1,13 @@
+# Root Docker build context: only the backend is needed.
+.git
+.gitignore
+**/node_modules
+**/dist
+**/.env
+**/.env.*
+!**/.env.example
+frontend
+database
+*.md
+railway.json
+Dockerfile
